@@ -85,7 +85,7 @@ export interface WithoutDaemonConfig extends UpdaterBaseConfig {
 	strategy: 'without-daemon';
 	/**
 	 * When set, writes config.restart sentinel then POST /quit after a successful
-	 * npm install so the Go launcher restarts the daemon with the new version.
+	 * npm install so the process supervisor (watchdog or launcher) restarts the daemon with the new version.
 	 * Use for CLIs that have a long-running daemon managed by singleton-daemon-kit.
 	 */
 	restartDaemon?: RestartDaemonConfig;

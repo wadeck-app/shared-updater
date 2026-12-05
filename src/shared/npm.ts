@@ -3,8 +3,33 @@ import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { killProcessTree, trackChild, untrackChild } from './process.js';
 
-const NPM_CLI_JS = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+/**
+ * Where npm's own entry point sits relative to the running node: Windows installer layout
+ * (`<node dir>/node_modules/npm`) and the POSIX layout of nvm / the official tarball / Homebrew
+ * (`<prefix>/bin/node` + `<prefix>/lib/node_modules/npm`). Running it with this very node needs no
+ * PATH at all, which is what a daemon or launchd job started outside the login shell does not have.
+ */
+export function npmCliCandidates(execPath: string = process.execPath): string[] {
+	const dir = dirname(execPath);
+	return [
+		join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+		join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+	];
+}
+
+const NPM_CLI_JS = npmCliCandidates().find(p => existsSync(p)) ?? npmCliCandidates()[0];
 const USE_NPM_CLI = existsSync(NPM_CLI_JS);
+
+/** Names what was tried when `npm` is on neither the node side nor PATH, instead of a bare `spawnSync npm ENOENT`. */
+function explainMissingNpm(err: unknown): unknown {
+	if (!(err instanceof Error) || (err as NodeJS.ErrnoException).code !== 'ENOENT' || USE_NPM_CLI) return err;
+	const wrapped = new Error(
+		`${err.message}: npm is not on PATH and there is no npm-cli.js beside the running node (${process.execPath}); tried ${npmCliCandidates().join(', ')}. `
+		+ `PATH=${process.env['PATH'] ?? '(unset)'}. Start this process from a shell where \`npm\` resolves, or put npm's bin directory on its PATH.`,
+	) as NodeJS.ErrnoException;
+	wrapped.code = 'ENOENT';
+	return wrapped;
+}
 
 export interface NpmCommand {
 	/** The program, or the whole command line when `shell` is true. */
@@ -40,7 +65,11 @@ export function buildNpmCommand(args: string[], opts: { useNpmCli?: boolean; pla
 export function execNpm(args: string[], opts: { cwd?: string; timeout?: number } = {}): string {
 	const cmd = buildNpmCommand(args);
 	const common = { encoding: 'utf8' as const, windowsHide: true, ...opts };
-	return cmd.shell ? execSync(cmd.file, common) : execFileSync(cmd.file, cmd.args, common);
+	try {
+		return cmd.shell ? execSync(cmd.file, common) : execFileSync(cmd.file, cmd.args, common);
+	} catch (err) {
+		throw explainMissingNpm(err);
+	}
 }
 
 export interface RunNpmOptions {
@@ -98,7 +127,7 @@ export function runNpmAsync(args: string[], opts: RunNpmOptions = {}): Promise<s
 		child.stderr?.setEncoding('utf8');
 		child.stdout?.on('data', (c: string) => { stdout += c; });
 		child.stderr?.on('data', (c: string) => { stderr += c; });
-		child.on('error', (err) => settle(() => reject(err)));
+		child.on('error', (err) => settle(() => reject(explainMissingNpm(err))));
 		child.on('close', (code, signal) => settle(() => {
 			if (code === 0) return resolve(stdout);
 			const why = code === null ? `terminated by ${signal}` : `exit code ${code}`;

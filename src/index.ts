@@ -4,6 +4,8 @@ export { semverLte } from './shared/semver.js';
 export { execNpm, runNpmAsync } from './shared/npm.js';
 export { tryAcquireLock, releaseLock } from './shared/lock.js';
 export { readState, writeState, readCache, writeCache, stateFilePath, cacheFilePath, lockFilePath } from './shared/state.js';
+export { blockedVersionsFilePath, readBlockedVersions } from './shared/blocked.js';
+export type { BlockedVersion } from './shared/blocked.js';
 export { readUpdateConfig } from './shared/config.js';
 export { appendLog } from './shared/log.js';
 export { fetchLatestVersion } from './shared/fetch.js';

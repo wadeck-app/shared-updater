@@ -10,6 +10,7 @@ import { installInterruptGuard } from '../shared/guard.js';
 import { describeNpmError, ensureVersion, installGlobal, repairInterruptedInstall } from '../shared/recovery.js';
 import { appendLog } from '../shared/log.js';
 import { semverLte } from '../shared/semver.js';
+import { skipBlockedVersion } from '../shared/blocked.js';
 import { stagedInstall, type SwapHandle } from '../shared/staged.js';
 
 export async function runWithoutDaemon(cfg: WithoutDaemonConfig): Promise<void> {
@@ -94,6 +95,8 @@ export async function runWithoutDaemon(cfg: WithoutDaemonConfig): Promise<void> 
 		}
 
 		appendLog(configDir, 'info', `${pkgName} update available: ${currentVersion} → ${latestVersion}`);
+
+		if (skipBlockedVersion(configDir, pkgName, latestVersion, force)) return;
 
 		if (cfg.onUpdateAvailable) {
 			const decision = await cfg.onUpdateAvailable(latestVersion);
@@ -223,13 +226,13 @@ export async function runWithoutDaemon(cfg: WithoutDaemonConfig): Promise<void> 
 	}
 }
 
-// Writes config.restart sentinel so the Go launcher restarts the daemon,
+// Writes config.restart sentinel so the process supervisor (a watchdog or launcher that reads it) restarts the daemon,
 // then sends POST /quit to trigger graceful shutdown of the running daemon.
 async function restartDaemon(cfg: WithoutDaemonConfig, latestVersion: string): Promise<void> {
 	const { configDir, pkgName, restartDaemon: rd } = cfg;
 	if (!rd) return;
 
-	// Write restart sentinel — Go launcher detects this on daemon exit and restarts it.
+	// Write restart sentinel — the supervisor detects this on daemon exit and restarts it.
 	try {
 		writeFileSync(join(configDir, 'config.restart'), '1', 'utf-8');
 		appendLog(configDir, 'info', `${pkgName} restart sentinel written`);
@@ -238,7 +241,7 @@ async function restartDaemon(cfg: WithoutDaemonConfig, latestVersion: string): P
 		return;
 	}
 
-	// Send POST /quit to daemon — it exits cleanly, Go launcher detects exit + sentinel, restarts.
+	// Send POST /quit to daemon — it exits cleanly, the supervisor detects exit + sentinel, restarts.
 	if (!existsSync(rd.portFile)) {
 		appendLog(configDir, 'info', `${pkgName} daemon not running (no port file), restart will happen on next start`);
 		return;

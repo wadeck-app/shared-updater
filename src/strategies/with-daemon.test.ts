@@ -51,6 +51,31 @@ afterEach(() => {
 });
 
 describe('with-daemon strategy', () => {
+	it('does not signal an update to a version blocked by a rollback, and says why; a newer version goes through', async () => {
+		writeFileSync(join(configDir, 'blocked-versions.json'), JSON.stringify({ versions: [{ version: '1.0.1', blockedAt: Date.UTC(2026, 11, 1), reason: 'rolled back to 1.0.0' }] }));
+		mockFetch.mockReturnValue('1.0.1');
+
+		await runWithDaemon(cfg());
+
+		expect(readState(stateFilePath(configDir))).toBeNull();
+		expect(readLog(configDir)).toContain('not updating to 1.0.1: blocked by a rollback');
+
+		mockFetch.mockReturnValue('1.0.2');
+		await runWithDaemon({ ...cfg(), skipThrottle: true });
+
+		expect(readState(stateFilePath(configDir))?.targetVersion).toBe('1.0.2');
+	});
+
+	it('an unreadable blocklist skips the update loudly instead of ignoring the file', async () => {
+		writeFileSync(join(configDir, 'blocked-versions.json'), '{nope');
+		mockFetch.mockReturnValue('1.0.1');
+
+		await runWithDaemon(cfg());
+
+		expect(readState(stateFilePath(configDir))).toBeNull();
+		expect(readLog(configDir)).toContain('blocked-versions.json is unreadable');
+	});
+
 	it('writes update-available state without POST /quit when no FORCE', async () => {
 		mockFetch.mockReturnValue('1.0.1');
 

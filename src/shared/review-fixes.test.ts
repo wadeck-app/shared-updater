@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildNpmCommand, quoteCmdArg, runNpmAsync } from './npm.js';
+import { buildNpmCommand, npmCliCandidates, quoteCmdArg, runNpmAsync } from './npm.js';
 import { journalApplying, readState, writeState } from './state.js';
 import { redactSecrets } from './redact.js';
 import { appendLog } from './log.js';
@@ -40,6 +40,12 @@ describe('npm command quoting (node install without a sibling npm-cli.js)', () =
 		expect(c.shell).toBe(false);
 		expect(c.file).toBe(process.execPath);
 		expect(c.args.slice(1)).toEqual(['root', '-g', '--prefix', SPACED]);
+	});
+
+	it('finds npm-cli.js in the POSIX nvm / tarball layout (<prefix>/bin/node, <prefix>/lib/node_modules/npm)', () => {
+		const c = npmCliCandidates('/Users/x/.nvm/versions/node/v24.11.1/bin/node').map(p => p.replace(/\\/g, '/'));
+		expect(c).toContain('/Users/x/.nvm/versions/node/v24.11.1/lib/node_modules/npm/bin/npm-cli.js');
+		expect(c).toContain('/Users/x/.nvm/versions/node/v24.11.1/bin/node_modules/npm/bin/npm-cli.js');
 	});
 
 	it('refuses an argument that cannot be quoted for cmd.exe instead of passing it on', () => {

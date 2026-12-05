@@ -6,6 +6,7 @@ import { readUpdateConfig } from '../shared/config.js';
 import { fetchLatestVersion } from '../shared/fetch.js';
 import { appendLog } from '../shared/log.js';
 import { semverLte } from '../shared/semver.js';
+import { skipBlockedVersion } from '../shared/blocked.js';
 
 export async function runWithDaemon(cfg: WithDaemonConfig): Promise<void> {
 	// UPDATER_FORCE=1 → bypass cache interval + trigger immediate apply via POST /quit
@@ -69,6 +70,8 @@ export async function runWithDaemon(cfg: WithDaemonConfig): Promise<void> {
 		}
 
 		appendLog(configDir, 'info', `${pkgName} update available: ${currentVersion} → ${latestVersion}`);
+
+		if (skipBlockedVersion(configDir, pkgName, latestVersion, force)) return;
 
 		// Signal the daemon — it decides when to apply (idle-aware).
 		// Go launcher applies via updateCmd in launcher.config.json on next restart.
