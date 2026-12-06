@@ -52,11 +52,16 @@ export function skipBlockedVersion(configDir: string, pkgName: string, latest: s
 		return true;
 	}
 	if (!entry) return false;
+	// `<cli> cli update --allow-blocked` (shared-cli sets UPDATER_ALLOW_BLOCKED=1 next to UPDATER_FORCE=1): the user asked for this very version.
+	if (force && process.env['UPDATER_ALLOW_BLOCKED'] === '1') {
+		appendLog(configDir, 'warn', `${pkgName} installing ${latest} although a rollback blocked it (${entry.reason ?? 'no reason recorded'}): --allow-blocked was given`);
+		return false;
+	}
 	appendLog(
 		configDir,
 		'warn',
 		`${pkgName} not updating to ${latest}: blocked by a rollback on ${new Date(entry.blockedAt).toISOString()}${entry.reason ? ` (${entry.reason})` : ''}; `
-		+ `a newer version will be installed, or remove it from ${blockedVersionsFilePath(configDir)} to allow it`,
+		+ `a newer version will be installed; to install this one anyway run '<cli> cli update --allow-blocked' (or remove it from ${blockedVersionsFilePath(configDir)})`,
 	);
 	if (force) process.exitCode = 1;
 	return true;

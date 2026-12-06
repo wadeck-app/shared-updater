@@ -66,6 +66,34 @@ describe('with-daemon strategy', () => {
 		expect(readState(stateFilePath(configDir))?.targetVersion).toBe('1.0.2');
 	});
 
+	it('an explicit update with UPDATER_ALLOW_BLOCKED=1 installs the blocked version and says so', async () => {
+		writeFileSync(join(configDir, 'blocked-versions.json'), JSON.stringify({ versions: [{ version: '1.0.1', blockedAt: 1 }] }));
+		mockFetch.mockReturnValue('1.0.1');
+		process.env['UPDATER_FORCE'] = '1';
+		process.env['UPDATER_ALLOW_BLOCKED'] = '1';
+		try {
+			await runWithDaemon(cfg());
+		} finally {
+			delete process.env['UPDATER_ALLOW_BLOCKED'];
+		}
+
+		expect(readState(stateFilePath(configDir))?.targetVersion).toBe('1.0.1');
+		expect(readLog(configDir)).toContain('--allow-blocked was given');
+	});
+
+	it('UPDATER_ALLOW_BLOCKED=1 alone (no explicit update) does not lift the block', async () => {
+		writeFileSync(join(configDir, 'blocked-versions.json'), JSON.stringify({ versions: [{ version: '1.0.1', blockedAt: 1 }] }));
+		mockFetch.mockReturnValue('1.0.1');
+		process.env['UPDATER_ALLOW_BLOCKED'] = '1';
+		try {
+			await runWithDaemon(cfg());
+		} finally {
+			delete process.env['UPDATER_ALLOW_BLOCKED'];
+		}
+
+		expect(readState(stateFilePath(configDir))).toBeNull();
+	});
+
 	it('an unreadable blocklist skips the update loudly instead of ignoring the file', async () => {
 		writeFileSync(join(configDir, 'blocked-versions.json'), '{nope');
 		mockFetch.mockReturnValue('1.0.1');
