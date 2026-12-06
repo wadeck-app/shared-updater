@@ -423,7 +423,8 @@ describe('repair stops an npm orphaned by the dead updater (real process)', () =
 		expect(installed()).toBe('1.0.0');
 		expect(readState(stateFilePath(configDir))?.status).toBe('rolled-back');
 		expect(readLog()).toContain('STOPPING its process tree');
-	});
+		// Real processes: stopping a process tree on Windows (up to 15 s) plus the 10 s wait for the pid to disappear is longer than vitest's default 5 s.
+	}, 40_000);
 
 	it('leaves the orphan, the state and the disk alone while the journaled updater pid is alive and recent', async () => {
 		const fake = setup();
