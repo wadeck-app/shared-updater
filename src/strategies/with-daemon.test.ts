@@ -78,7 +78,7 @@ describe('with-daemon strategy', () => {
 		}
 
 		expect(readState(stateFilePath(configDir))?.targetVersion).toBe('1.0.1');
-		expect(readLog(configDir)).toContain('--allow-blocked was given');
+		expect(readLog(configDir)).toContain('UPDATER_ALLOW_BLOCKED=1 was given');
 	});
 
 	it('UPDATER_ALLOW_BLOCKED=1 alone (no explicit update) does not lift the block', async () => {
